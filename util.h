@@ -36,7 +36,7 @@ static float limit_value(float x)
 {
 	float x2 = x*x;
 	float x4 = x2*x2;
-	return x*(1 - 0.19*x2 + 0.0162*x4);
+	return x*(1.0f - 0.19f*x2 + 0.0162f*x4);
 }
 
 static inline float uint_to_fraction(uint val)

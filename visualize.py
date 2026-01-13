@@ -39,6 +39,13 @@ class WaveformVisualizer:
             return
 
         self.duration_sec = self.max_samples / self.rate
+
+        # Buffers for optimization
+        self._y_buffer = np.empty(0, dtype=np.float32)
+        # Time axis requires float64 to maintain precision for long files
+        self._x_buffer = np.empty(0, dtype=np.float64)
+        self._idx_buffer = np.empty(0, dtype=np.float64)
+
         self.setup_ui()
 
     def setup_ui(self):
@@ -104,13 +111,30 @@ class WaveformVisualizer:
             chunk = mm[start_sample:safe_end]
 
             if chunk.size > 0:
-                normalized = chunk.astype(np.float32) / 2147483648.0
+                # Optimized buffer usage to avoid allocations
+                needed_size = chunk.size
+                if needed_size > self._y_buffer.size:
+                    # Allocate with growth factor to avoid frequent resizing during zoom
+                    new_size = int(needed_size * 1.5)
+                    self._y_buffer = np.empty(new_size, dtype=np.float32)
+                    self._x_buffer = np.empty(new_size, dtype=np.float64)
+                    self._idx_buffer = np.arange(new_size, dtype=np.float64)
 
-                # Precise time axis using arange
-                t_origin = start_sample / self.rate
-                t_axis = np.arange(chunk.size) / self.rate + t_origin
+                # Use views
+                y_view = self._y_buffer[:needed_size]
+                x_view = self._x_buffer[:needed_size]
+                idx_view = self._idx_buffer[:needed_size]
 
-                line.set_data(t_axis, normalized)
+                # Compute Y: copy and scale
+                # chunk is int32 memmap. implicit copy+cast to float32 buffer
+                y_view[:] = chunk
+                y_view *= (1.0 / 2147483648.0)
+
+                # Compute X: scale and shift
+                np.multiply(idx_view, 1.0 / self.rate, out=x_view)
+                x_view += start_sample / self.rate # t_origin
+
+                line.set_data(x_view, y_view)
 
                 # Show markers if zoomed in enough (few samples visible)
                 if chunk.size < 300:
@@ -119,8 +143,8 @@ class WaveformVisualizer:
                 else:
                     line.set_marker("")
 
-                global_min_y = min(global_min_y, np.min(normalized))
-                global_max_y = max(global_max_y, np.max(normalized))
+                global_min_y = min(global_min_y, np.min(y_view))
+                global_max_y = max(global_max_y, np.max(y_view))
                 has_data = True
             else:
                 line.set_data([], [])

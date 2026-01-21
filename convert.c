@@ -57,7 +57,6 @@ int main(int argc, char **argv)
 {
 	float pot[4];
 	struct effect *eff = &effects[0];
-	s32 sample;
 
 	if (argc < 6)
 		return 1;
@@ -76,12 +75,19 @@ int main(int argc, char **argv)
 		eff->name, pot[0], pot[1], pot[2], pot[3]);
 
 	eff->init(pot[0], pot[1], pot[2], pot[3]);
-	while (fread(&sample, 4, 1, stdin) == 1) {
-		float in = sample / (float)0x80000000;
-		UPDATE(effect_delay);
-		float out = eff->step(in);
-		sample = (int)(out * 0x80000000);
-		if (fwrite(&sample, 4, 1, stdout) != 1)
+
+#define BUFFER_SIZE 1024
+	s32 buffer[BUFFER_SIZE];
+	size_t n;
+
+	while ((n = fread(buffer, 4, BUFFER_SIZE, stdin)) > 0) {
+		for (size_t i = 0; i < n; i++) {
+			float in = buffer[i] / (float)0x80000000;
+			UPDATE(effect_delay);
+			float out = eff->step(in);
+			buffer[i] = (int)(out * 0x80000000);
+		}
+		if (fwrite(buffer, 4, n, stdout) != n)
 			return 1;
 	}
 	return 0;

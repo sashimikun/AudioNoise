@@ -27,16 +27,17 @@ static inline float fastpow(float a, float b)
 	return u.f;
 }
 
-// Very random - but quick - function to smoothly
-// limit x to -1 .. 1 when it approaches -2..2
+// Fast, smooth approximation of tanh/soft-clipping
+// using a Padé approximant.
 //
-// So you can add two values in the -1..1 range and
-// then limit the sum to that range too.
+// Limits x to -1 .. 1. For |x| <= 3 it follows a smooth
+// sigmoid curve (tanh approximation), and clamps hard at |x| > 3.
 static float limit_value(float x)
 {
+	if (x < -3.0f) return -1.0f;
+	if (x > 3.0f) return 1.0f;
 	float x2 = x*x;
-	float x4 = x2*x2;
-	return x*(1 - 0.19*x2 + 0.0162*x4);
+	return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
 
 static inline float uint_to_fraction(uint val)
